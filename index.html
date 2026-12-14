@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MorphLab — Neural PBR Material Studio</title>
+  <link rel="stylesheet" href="style.css?v=10" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Clean Minimalist Topbar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">M</div>
+        <div class="brand-text">
+          <h1>MorphLab</h1>
+          <span class="badge-pro">PBR STUDIO</span>
+        </div>
+      </div>
+
+      <div class="top-center-pills" id="view-pills">
+        <button class="seg-btn active" data-mode="lit">2D Canvas</button>
+        <button class="seg-btn" data-mode="sphere">Sphere</button>
+        <button class="seg-btn" data-mode="cube">Cube</button>
+        <button class="seg-btn" data-mode="torus">Torus</button>
+        <button class="seg-btn" data-mode="quad" title="Albedo | Normal | Roughness | Height">Quad</button>
+      </div>
+
+      <div class="top-actions">
+        <label class="btn btn-ghost file-btn" title="Convert any real-world photo into seamless PBR maps">
+          📷 Photo → PBR
+          <input type="file" id="input-photo" accept="image/*" hidden />
+        </label>
+        <button class="btn btn-cta" id="btn-export-zip" title="Download seamless PBR .ZIP + Godot & Blender setup">
+          📦 Export .ZIP
+        </button>
+      </div>
+    </header>
+
+    <!-- 3-Zone Workspace -->
+    <main class="workspace">
+      <!-- ZONE 1: Left Vertical Icon Rail -->
+      <aside class="tool-rail" aria-label="Tools">
+        <div class="rail-group">
+          <button class="rail-btn active" id="btn-brush-paint" data-bmode="paint" title="Paint / Raise Height (Left-drag)">
+            <span class="r-ico">🖌</span><span class="r-lbl">Paint</span>
+          </button>
+          <button class="rail-btn" id="btn-brush-erase" data-bmode="erase" title="Carve / Erase Valleys (Right-drag)">
+            <span class="r-ico">🧹</span><span class="r-lbl">Carve</span>
+          </button>
+          <button class="rail-btn" id="btn-brush-smooth" data-bmode="smooth" title="Smooth / Soften Ridges">
+            <span class="r-ico">💧</span><span class="r-lbl">Smooth</span>
+          </button>
+          <button class="rail-btn" id="btn-brush-text" data-bmode="text" title="Emboss / Engrave Text Stamp (Click canvas)">
+            <span class="r-ico">T</span><span class="r-lbl">Text</span>
+          </button>
+          <button class="rail-btn" id="btn-stamp-cycle" title="Cycle Brush Stamp: Round → Rivet → Scratch → Splatter">
+            <span class="r-ico" id="stamp-ico">●</span><span class="r-lbl" id="stamp-lbl">Round</span>
+          </button>
+          <button class="rail-btn" id="btn-undo" title="Undo Last Action (Ctrl+Z)">
+            <span class="r-ico">↩</span><span class="r-lbl">Undo</span>
+          </button>
+        </div>
+
+        <div class="rail-sep"></div>
+
+        <div class="rail-group">
+          <button class="rail-btn" id="btn-sym-cycle" title="Cycle Symmetry: Off → Mirror → Kaleido">
+            <span class="r-ico">❖</span><span class="r-lbl" id="sym-label">Sym Off</span>
+          </button>
+          <button class="rail-btn" id="btn-pause" title="Pause / Play Growth">
+            <span class="r-ico" id="pause-ico">⏸</span><span class="r-lbl" id="pause-lbl">Pause</span>
+          </button>
+          <button class="rail-btn" id="btn-step50" title="Jump +50 Steps">
+            <span class="r-ico">⏩</span><span class="r-lbl">+50</span>
+          </button>
+          <button class="rail-btn" id="btn-reseed" title="Clear Sculpt & Reseed">
+            <span class="r-ico">🌱</span><span class="r-lbl">Reset</span>
+          </button>
+        </div>
+
+        <div class="rail-spacer"></div>
+
+        <button class="rail-btn rail-snap" id="btn-snapshot" title="Save Material Snapshot">
+          <span class="r-ico">📸</span><span class="r-lbl">Snap</span>
+        </button>
+      </aside>
+
+      <!-- ZONE 2: Center Viewport -->
+      <section class="viewport-pane">
+        <!-- Context-Aware Sub-Bar -->
+        <div class="subbar">
+          <div class="subbar-left">
+            <label class="ctrl-pill" id="wrap-channel">
+              <span>Channel</span>
+              <select id="sel-channel">
+                <option value="lit">Final Lit</option>
+                <option value="albedo">Base Color</option>
+                <option value="normal">Normal Map</option>
+                <option value="roughness">Roughness</option>
+                <option value="metallic">Metallic</option>
+                <option value="height">Height</option>
+                <option value="ao">AO</option>
+                <option value="orm">ORM Packed</option>
+                <option value="emission">Emission / Glow</option>
+              </select>
+            </label>
+
+            <label class="ctrl-pill" id="wrap-light">
+              <span>3D Light</span>
+              <select id="sel-light">
+                <option value="studio">Studio</option>
+                <option value="sunset">Sunset</option>
+                <option value="neon">Neon</option>
+                <option value="cold">Cold Lab</option>
+                <option value="dramatic">Dramatic</option>
+              </select>
+            </label>
+
+            <label class="check-pill" id="wrap-tile">
+              <input type="checkbox" id="chk-tile" /><span>2×2 Tile</span>
+            </label>
+            <label class="check-pill" id="wrap-spin">
+              <input type="checkbox" id="chk-spin" checked /><span>Auto-Spin</span>
+            </label>
+          </div>
+
+          <span class="match-pill" id="match-badge">AI Match: Exploring</span>
+        </div>
+
+        <!-- PBR Multi-Channel Brush Bar (Visible in 2D Paint/Erase/Smooth modes) -->
+        <div class="pbr-brush-bar open" id="pbr-brush-bar">
+          <div class="ptarget-pills" id="ptarget-pills" title="Choose which PBR channel the brush paints">
+            <button class="ptarget-btn active" data-ptarget="height">Height</button>
+            <button class="ptarget-btn" data-ptarget="albedo">Color</button>
+            <button class="ptarget-btn" data-ptarget="roughness">Rough</button>
+            <button class="ptarget-btn" data-ptarget="metallic">Metal</button>
+            <button class="ptarget-btn" data-ptarget="emission">Glow</button>
+          </div>
+          <label class="pb-ctrl hidden" id="wrap-brush-color" title="Brush Paint Color">
+            <span>Color</span>
+            <input type="color" id="col-brush" value="#f59e0b" />
+          </label>
+          <label class="pb-ctrl hidden" id="wrap-brush-val" title="Target Roughness / Metallic Value">
+            <span id="lbl-brush-val">Rough</span>
+            <input type="range" id="sl-brush-val" min="5" max="98" value="15" />
+            <span class="pb-num" id="p-brush-val">0.15</span>
+          </label>
+          <label class="pb-ctrl" title="Brush Strength / Opacity">
+            <span>Str</span>
+            <input type="range" id="sl-brush-str" min="10" max="100" value="65" />
+            <span class="pb-num" id="p-brush-str">65%</span>
+          </label>
+          <label class="pb-ctrl" title="Brush Edge Hardness (Soft Airbrush → Crisp Edge)">
+            <span>Hard</span>
+            <input type="range" id="sl-brush-hard" min="5" max="95" value="50" />
+            <span class="pb-num" id="p-brush-hard">50%</span>
+          </label>
+          <button class="btn btn-xs" id="btn-clear-paint" title="Clear Painted Color/Rough/Metal/Glow">Clear Paint</button>
+        </div>
+
+        <!-- Inline Text Stamp Bar (Visible only when Text tool is active!) -->
+        <div class="text-stamp-bar" id="text-stamp-bar">
+          <span class="ts-label">Text Stamp:</span>
+          <input type="text" id="input-stamp-text" value="SECTOR 04" maxlength="18" placeholder="Type text..." />
+          <select id="sel-text-mode">
+            <option value="engrave">Engraved (Carved In)</option>
+            <option value="emboss">Embossed (Raised)</option>
+          </select>
+          <label class="ts-size">Size <input type="range" id="sl-text-size" min="14" max="42" value="24" /></label>
+          <span class="ts-tip">Click anywhere on the 2D canvas to stamp!</span>
+        </div>
+
+        <!-- Main Canvas Stage -->
+        <div class="canvas-stage">
+          <canvas id="rd-canvas" width="560" height="560"></canvas>
+        </div>
+
+        <!-- Bottom Info + Snapshot Strip -->
+        <div class="bottom-strip">
+          <span class="status-hint" id="mode-hint">Left-drag to paint ridges · Right-drag to carve valleys</span>
+          <div class="snap-inline">
+            <span class="snap-title">Snapshots <strong id="snap-count">(0)</strong></span>
+            <div class="snap-strip" id="snap-strip">
+              <span class="snap-empty">Click 📸 Snap to save favorites</span>
+            </div>
+            <button class="btn btn-xs" id="btn-bake-atlas" title="Stitch up to 4 snapshots into one 2×2 PBR Atlas .ZIP">🧩 2×2 Atlas</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ZONE 3: Right Guided Inspector -->
+      <aside class="inspector">
+        <nav class="tab-bar" id="inspector-tabs">
+          <button class="tab-btn active" data-tab="style">Style &amp; AI</button>
+          <button class="tab-btn" data-tab="pattern">Pattern</button>
+          <button class="tab-btn" data-tab="surface">Surface</button>
+          <button class="tab-btn" data-tab="export">Export</button>
+        </nav>
+
+        <div class="tab-body">
+          <!-- TAB 1: Style & AI -->
+          <div class="tab-panel active" id="tab-style">
+            <section class="panel-sec">
+              <div class="sec-head"><h3>Presets</h3></div>
+              <div class="presets-grid" id="presets">
+                <button class="preset-btn active" data-mat="coral"><i class="sw" style="background:linear-gradient(135deg,#0c192c,#0ea5e9,#bae6fd)"></i>Coral Reef</button>
+                <button class="preset-btn" data-mat="basalt"><i class="sw" style="background:linear-gradient(135deg,#0e1116,#2d3748,#718096)"></i>Cracked Basalt</button>
+                <button class="preset-btn" data-mat="hull"><i class="sw" style="background:linear-gradient(135deg,#2a1810,#6b4226,#94a3b8)"></i>Rusted Sci-Fi</button>
+                <button class="preset-btn" data-mat="bark"><i class="sw" style="background:linear-gradient(135deg,#1c130d,#4a3222,#8d6b4f)"></i>Ancient Bark</button>
+                <button class="preset-btn" data-mat="obsidian"><i class="sw" style="background:linear-gradient(135deg,#0a0b10,#2b2418,#f5c542)"></i>Obsidian Gold</button>
+                <button class="preset-btn" data-mat="lava"><i class="sw" style="background:linear-gradient(135deg,#181214,#c2290a,#ffb703)"></i>Lava Crust</button>
+                <button class="preset-btn" data-mat="cyber"><i class="sw" style="background:linear-gradient(135deg,#090d1a,#4f46e5,#22d3ee)"></i>Cyber Circuit</button>
+                <button class="preset-btn" data-mat="chrome"><i class="sw" style="background:linear-gradient(135deg,#1e293b,#64748b,#f1f5f9)"></i>Alien Chrome</button>
+                <button class="preset-btn" data-mat="brick"><i class="sw" style="background:linear-gradient(135deg,#2a1f1c,#9a3412,#d97757)"></i>Red Brick</button>
+                <button class="preset-btn" data-mat="hex"><i class="sw" style="background:linear-gradient(135deg,#090b10,#1e293b,#38bdf8)"></i>Hex Carbon</button>
+              </div>
+            </section>
+
+            <section class="panel-sec">
+              <div class="sec-head">
+                <h3>AI Taste Evolution</h3>
+                <button class="btn-link" id="btn-reset-nn">Reset AI</button>
+              </div>
+              <p class="helper" id="nn-status">Rate materials with 👍 or 👎 so the neural network learns your taste.</p>
+              <div class="rate-row">
+                <button class="rate-btn dislike" id="btn-dislike">👎 Dislike</button>
+                <button class="rate-btn like" id="btn-like">👍 Like</button>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-indigo" id="btn-open-breed">🧬 6-Tile Breeder</button>
+                <button class="btn" id="btn-mutate">🎲 Surprise Me</button>
+              </div>
+            </section>
+
+            <section class="panel-sec">
+              <div class="sec-head">
+                <h3>Color Palette</h3>
+                <div class="head-btns">
+                  <label class="btn btn-xs file-btn" title="Steal colors from a reference photo">
+                    📷 Photo
+                    <input type="file" id="input-palette-photo" accept="image/*" hidden />
+                  </label>
+                  <button class="btn btn-xs" id="btn-rand-color">🎨 Random</button>
+                </div>
+              </div>
+              <div class="ramp-preview" id="ramp-preview"></div>
+              <div class="color-row">
+                <label class="color-item"><span>Shadows</span><input type="color" id="col-dark" value="#0c192c" /></label>
+                <label class="color-item"><span>Midtones</span><input type="color" id="col-mid" value="#0ea5e9" /></label>
+                <label class="color-item"><span>Highlights</span><input type="color" id="col-hi" value="#bae6fd" /></label>
+              </div>
+            </section>
+          </div>
+
+          <!-- TAB 2: Pattern, Blending & Post-FX -->
+          <div class="tab-panel" id="tab-pattern">
+            <section class="panel-sec">
+              <div class="sec-head">
+                <h3>Dual-Layer Generator</h3>
+                <button class="btn btn-xs" id="btn-new-seed">🎲 Seed</button>
+              </div>
+              <div class="field-grid">
+                <label class="field">
+                  <span>Base Pattern</span>
+                  <select id="sel-base">
+                    <option value="rd">Organic Growth (RD)</option>
+                    <option value="voronoi">Cracked Stone</option>
+                    <option value="fbm">Cloud Weathering</option>
+                    <option value="marble">Marble / Bark</option>
+                    <option value="panels">Sci-Fi Plating</option>
+                    <option value="bricks">Brick Wall</option>
+                    <option value="hex">Hexagon Grid</option>
+                    <option value="photo">Uploaded Photo</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Detail Overlay</span>
+                  <select id="sel-detail">
+                    <option value="none">None</option>
+                    <option value="fbm" selected>Cloud Weathering</option>
+                    <option value="voronoi">Cracked Stone</option>
+                    <option value="marble">Marble / Bark</option>
+                    <option value="panels">Sci-Fi Plating</option>
+                    <option value="bricks">Brick Wall</option>
+                    <option value="hex">Hexagon Grid</option>
+                    <option value="rd">Organic Growth</option>
+                  </select>
+                </label>
+                <label class="field full">
+                  <span>Blend Mode</span>
+                  <select id="sel-blend">
+                    <option value="overlay">Overlay (Balanced)</option>
+                    <option value="multiply">Multiply (Darken)</option>
+                    <option value="add">Add (Raise Together)</option>
+                    <option value="carve">Carve (Etch Cracks)</option>
+                    <option value="warp">Fluid Warp (Distort)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="slider-stack">
+                <div class="slider-item">
+                  <div class="sl-head"><span>Detail Strength</span><strong id="p-mix">28%</strong></div>
+                  <input type="range" id="sl-mix" min="0" max="100" value="28" />
+                </div>
+                <div class="slider-item">
+                  <div class="sl-head"><span>Pattern Scale</span><strong id="p-scale">55%</strong></div>
+                  <input type="range" id="sl-scale" min="0" max="100" value="55" />
+                </div>
+              </div>
+            </section>
+
+            <!-- Height-Masked Snapshot Blender -->
+            <section class="panel-sec">
+              <div class="sec-head"><h3>Height-Mask Snapshot Blend</h3></div>
+              <p class="helper">Fill valleys &amp; mortar cracks with another saved snapshot (save snapshots with 📸 first).</p>
+              <div class="field-grid">
+                <label class="field full">
+                  <span>Crevice Fill Material</span>
+                  <select id="sel-snap-blend">
+                    <option value="">None (Off)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="slider-stack">
+                <div class="slider-item">
+                  <div class="sl-head"><span>Crevice Fill Amount</span><strong id="p-snap-mix">0%</strong></div>
+                  <input type="range" id="sl-snap-mix" min="0" max="100" value="0" />
+                </div>
+              </div>
+            </section>
+
+            <section class="panel-sec">
+              <div class="sec-head">
+                <h3>Shape Adjustments</h3>
+                <button class="btn btn-xs" id="btn-rotate90">↻ Rotate 90°</button>
+              </div>
+              <div class="slider-stack">
+                <div class="slider-item">
+                  <div class="sl-head"><span>Terrace / Step Layers</span><strong id="p-terrace">Off</strong></div>
+                  <input type="range" id="sl-terrace" min="0" max="10" value="0" />
+                </div>
+                <div class="slider-item">
+                  <div class="sl-head"><span>Sharpness / Contrast</span><strong id="p-hcontrast">1.00</strong></div>
+                  <input type="range" id="sl-hcontrast" min="40" max="220" value="100" />
+                </div>
+                <div class="slider-item">
+                  <div class="sl-head"><span>Soften / Blur</span><strong id="p-blur">0</strong></div>
+                  <input type="range" id="sl-blur" min="0" max="3" value="0" />
+                </div>
+              </div>
+            </section>
+
+            <section class="panel-sec">
+              <details class="adv-details">
+                <summary>Advanced: Chemistry, Speed &amp; Brush</summary>
+                <div class="slider-stack" style="margin-top:10px">
+                  <div class="slider-item">
+                    <div class="sl-head"><span>Growth Feed</span><strong id="p-feed">0.044</strong></div>
+                    <input type="range" id="sl-feed" min="0" max="100" value="52" />
+                  </div>
+                  <div class="slider-item">
+                    <div class="sl-head"><span>Decay Rate</span><strong id="p-kill">0.058</strong></div>
+                    <input type="range" id="sl-kill" min="0" max="100" value="56" />
+                  </div>
+                  <div class="slider-item">
+                    <div class="sl-head"><span>Directional Stretch</span><strong id="p-aniso">1.00</strong></div>
+                    <input type="range" id="sl-aniso" min="0" max="100" value="50" />
+                  </div>
+                  <div class="slider-item">
+                    <div class="sl-head"><span>Simulation Speed</span><strong id="p-speed">6x</strong></div>
+                    <input type="range" id="sl-speed" min="1" max="16" value="6" />
+                  </div>
+                  <div class="slider-item">
+                    <div class="sl-head"><span>Brush Size</span><strong id="p-brush">6 px</strong></div>
+                    <input type="range" id="sl-brush" min="2" max="16" value="6" />
+                  </div>
+                  <label class="btn file-btn full-btn" style="margin-top:4px">
+                    📂 Seed From Logo Stencil
+                    <input type="file" id="input-stencil" accept="image/*" hidden />
+                  </label>
+                </div>
+              </details>
+            </section>
+          </div>
+
+          <!-- TAB 3: Surface & Weathering -->
+          <div class="tab-panel" id="tab-surface">
+            <section class="panel-sec">
+              <div class="sec-head">
+                <h3>Material Finish</h3>
+                <label class="check-inline"><input type="checkbox" id="chk-invert" /> Invert Height</label>
+              </div>
+              <div class="slider-stack">
+                <div class="slider-item">
+                  <div class="sl-head"><span>Bump / Depth Strength</span><strong id="p-bump">3.8</strong></div>
+                  <input type="range" id="sl-bump" min="0" max="100" value="60" />
+                </div>
+                <div class="slider-item">
+                  <div class="sl-head"><span>Surface Micro-Grain</span><strong id="p-grain">12%</strong></div>
+                  <input type="range" id="sl-grain" min="0" max="100" value="12" />
+                </div>
+                <div class="slider-item">
+                  <div class="sl-head"><span>Metallic</span><strong id="p-metal">15%</strong></div>
+                  <input type="range" id="sl-metal" min="0" max="100" value="15" />
+                </div>
+                <div class="slider-item">
+                  <div class="sl-head"><span>Roughness</span><strong id="p-rough">0%</strong></div>
+                  <input type="range" id="sl-rough" min="-55" max="35" value="0" />
+                </div>
+                <div class="pbr-check" id="pbr-check">Finish: Matte · Roughness 0.65–0.92</div>
+                <div class="slider-item">
+                  <div class="sl-head"><span>Emission Glow</span><strong id="p-glow">0%</strong></div>
+                  <input type="range" id="sl-glow" min="0" max="100" value="0" />
+                </div>
+              </div>
+            </section>
+
+            <section class="panel-sec">
+              <div class="sec-head"><h3>Weathering &amp; Wear</h3></div>
+              <div class="slider-stack">
+                <div class="slider-item">
+                  <div class="sl-head"><span>💧 Water Puddles</span><strong id="p-wet">0%</strong></div>
+                  <input type="range" id="sl-wet" min="0" max="100" value="0" />
+                </div>
+                <div class="slider-item">
+                  <div class="sl-head"><span>🌿 Moss &amp; Dirt in Cracks</span><strong id="p-dirt">0%</strong></div>
+                  <input type="range" id="sl-dirt" min="0" max="100" value="0" />
+                </div>
+                <div class="slider-item">
+                  <div class="sl-head"><span>⚡ Worn Metallic Edges</span><strong id="p-wear">0%</strong></div>
+                  <input type="range" id="sl-wear" min="0" max="100" value="0" />
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- TAB 4: Export Hub -->
+          <div class="tab-panel" id="tab-export">
+            <section class="panel-sec">
+              <div class="sec-head"><h3>3D Engine Package</h3></div>
+              <div class="field-grid">
+                <label class="field full">
+                  <span>Target Engine</span>
+                  <select id="sel-engine">
+                    <option value="blender_godot">Blender / Godot (OpenGL Y+)</option>
+                    <option value="unreal">Unreal Engine (DirectX Y- + ORM)</option>
+                    <option value="unity">Unity (Metallic-Smoothness Alpha)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Resolution</span>
+                  <select id="sel-res">
+                    <option value="512">512 × 512</option>
+                    <option value="1024" selected>1024 × 1024 (1K)</option>
+                    <option value="2048">2048 × 2048 (2K)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>3D Tiling</span>
+                  <select id="sel-tile3d">
+                    <option value="1">1× Repeat</option>
+                    <option value="2" selected>2× Repeat</option>
+                    <option value="3">3× Repeat</option>
+                  </select>
+                </label>
+              </div>
+
+              <button class="btn btn-cta full-btn" id="btn-export-zip-2">📦 Download Complete PBR .ZIP</button>
+              <button class="btn btn-indigo full-btn" id="btn-batch-5">🧬 Batch Generate 5 Variations (.ZIP)</button>
+              <button class="btn full-btn" id="btn-blender-py">⚡ Copy Blender Setup Script</button>
+              <a class="btn full-btn" href="morphlab_blender_importer.py" download="morphlab_blender_importer.py" style="text-decoration:none">🧩 Download Blender 1-Click Add-On</a>
+            </section>
+
+            <section class="panel-sec">
+              <div class="sec-head"><h3>Animation &amp; Video</h3></div>
+              <div class="btn-row">
+                <button class="btn" id="btn-rec-webm">🎥 4s Video (.WebM)</button>
+                <button class="btn" id="btn-flipbook">🎞 4×4 Flipbook</button>
+              </div>
+            </section>
+
+            <section class="panel-sec">
+              <div class="sec-head"><h3>Material Recipe (.JSON)</h3></div>
+              <div class="btn-row">
+                <button class="btn" id="btn-save-recipe">💾 Save Recipe</button>
+                <label class="btn file-btn">
+                  📂 Load Recipe
+                  <input type="file" id="input-recipe" accept=".json" hidden />
+                </label>
+              </div>
+            </section>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- 6-Tile Neural Breeding Modal -->
+  <div class="modal-backdrop" id="breed-modal">
+    <div class="breed-dialog">
+      <div class="breed-head">
+        <div>
+          <h2>🧬 6-Tile Neural Material Breeder</h2>
+          <p class="helper">Click 1–2 favorites to crossbreed &amp; train the AI, or click "Load" to edit any tile.</p>
+        </div>
+        <button class="btn btn-xs" id="btn-close-breed">✕ Close</button>
+      </div>
+      <div class="breed-grid" id="breed-grid"></div>
+      <div class="breed-foot">
+        <button class="btn" id="btn-breed-fresh">🎲 Fresh 6</button>
+        <button class="btn btn-cta" id="btn-breed-next">🧬 Breed Selected Favorites →</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="brush-cursor" id="brush-cursor"></div>
+  <div class="toast" id="toast"></div>
+
+  <script src="js/generators.js?v=10"></script>
+  <script src="js/photo-pbr.js?v=10"></script>
+  <script src="js/zip-export.js?v=10"></script>
+  <script src="js/rd-engine.js?v=10"></script>
+  <script src="js/taste-nn.js?v=10"></script>
+  <script src="js/app.js?v=10"></script>
+</body>
+</html>
